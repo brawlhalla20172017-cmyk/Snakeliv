@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TikTok Live Interactive Snake</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="bg-mode-campfire theme-sand">
+  <!-- Viewport container that centers and scales the 1080x1920 9:16 stage -->
+  <div id="viewport">
+    <main id="stage" aria-label="TikTok Live Snake 9:16 Stage">
+      <!-- DYNAMIC BACKGROUND LAYERS (Behind everything on stage) -->
+      <div id="bg-layer" class="bg-layer" aria-hidden="true">
+        <canvas id="bg-canvas" width="540" height="960"></canvas>
+        <video id="bg-video" class="bg-video hidden" muted loop playsinline autoplay></video>
+        <div id="bg-video-dim" class="bg-video-dim hidden"></div>
+      </div>
+
+      <!-- ================================================================
+           1. TOP ZONE (0% - 21% height = 404px)
+           Left: Retro/Neon 4-Counter HUD | Center: Camera Safe Space | Right: Toast Feed (max 2)
+           ================================================================ -->
+      <header id="top-zone" aria-label="HUD Superior">
+        <!-- Left: Compact Retro/Neon 4-Counter Panel -->
+        <section id="hud-counters" class="hud-counters" aria-label="Contadores en vivo">
+          <div class="hud-counter-grid">
+            <div class="hud-stat hud-stat-wins">
+              <span class="hud-label">WINS</span>
+              <span id="stat-wins" class="hud-value">0</span>
+            </div>
+            <div class="hud-stat hud-stat-loss">
+              <span class="hud-label">LOSS</span>
+              <span id="stat-loss" class="hud-value">0</span>
+            </div>
+            <div class="hud-stat hud-stat-apples">
+              <span class="hud-label">APPLES</span>
+              <span id="stat-apples" class="hud-value">0</span>
+            </div>
+            <div class="hud-stat hud-stat-bombs">
+              <span class="hud-label">BOMBS</span>
+              <span id="stat-bombs" class="hud-value">0</span>
+            </div>
+          </div>
+          <div id="queue-pill" class="queue-pill hidden" aria-live="polite">
+            <span class="queue-dot"></span>
+            <span id="queue-pill-text">+0 EN COLA</span>
+          </div>
+        </section>
+
+        <!-- Center-Left / Center: Clean Space Reserved for TikTok LIVE Studio Camera -->
+        <section id="camera-slot" class="camera-slot" aria-label="Espacio de cámara">
+          <div id="camera-guide" class="camera-guide hidden" aria-hidden="true">
+            <span class="cam-corner cam-tl"></span>
+            <span class="cam-corner cam-tr"></span>
+            <span class="cam-corner cam-bl"></span>
+            <span class="cam-corner cam-br"></span>
+            <span class="cam-guide-label">📷 GUÍA CÁMARA LIVE</span>
+          </div>
+        </section>
+
+        <!-- Right: Compact Floating Toasts Feed (max 2 visible) -->
+        <section id="toast-feed" class="toast-feed" aria-label="Notificaciones en vivo" aria-live="polite"></section>
+      </header>
+
+      <!-- ================================================================
+           2. CENTER BOARD ZONE (22% - 74% height = 1000px)
+           ================================================================ -->
+      <section id="board-zone" aria-label="Tablero de juego">
+        <div id="board-frame" class="board-frame">
+          <!-- 18x18 Game Canvas (936x936 logical px) -->
+          <canvas id="game-canvas" width="936" height="936"></canvas>
+
+          <!-- Start Round Overlay: GET READY -> GO! -->
+          <div id="ready-overlay" class="ready-overlay hidden" aria-live="assertive">
+            <div id="ready-text" class="ready-text">GET READY</div>
+          </div>
+
+          <!-- Round Complete Modal: YOU WIN! / ROUND OVER -->
+          <div id="round-modal" class="round-modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title-text">
+            <div class="modal-card">
+              <div id="modal-title-text" class="modal-title modal-title-win">YOU WIN!</div>
+
+              <div class="modal-sub-stats">
+                <span>🏆 <strong id="modal-wins-count">0</strong> WINS</span>
+                <span class="modal-dot">·</span>
+                <span>🍎 <strong id="modal-apples-count">0</strong></span>
+                <span class="modal-dot">·</span>
+                <span>💣 <strong id="modal-bombs-count">0</strong></span>
+                <span class="modal-dot">·</span>
+                <span>⏱ <strong id="modal-time-count">00:00</strong></span>
+              </div>
+
+              <!-- Side-by-Side TOP APPLES & TOP BOMBS (Top 3 each) -->
+              <div class="modal-columns">
+                <div class="rank-col rank-col-apples">
+                  <div class="rank-col-header">
+                    <span class="rank-col-icon">🍎</span>
+                    <span>TOP APPLES</span>
+                  </div>
+                  <div id="top-apples-list" class="rank-col-list"></div>
+                </div>
+
+                <div class="rank-col rank-col-bombs">
+                  <div class="rank-col-header">
+                    <span class="rank-col-icon">💣</span>
+                    <span>TOP BOMBS</span>
+                  </div>
+                  <div id="top-bombs-list" class="rank-col-list"></div>
+                </div>
+              </div>
+
+              <div class="modal-countdown">
+                NEXT ROUND IN <span id="restart-countdown">6</span>s
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           3. BOTTOM ZONE (75% - 100% height = 516px)
+           Below board left/center: Minimalist 4-Arrow D-Pad
+           Bottom-left third kept completely clear for TikTok Live chat
+           Bottom-right safe corner: Optional compact Gift Legend Card
+           ================================================================ -->
+      <footer id="bottom-zone" aria-label="Zona inferior">
+        <div class="below-board-bar">
+          <!-- Minimalist 4-Arrow D-Pad (illuminates with live snake direction) -->
+          <div id="dpad" class="dpad" aria-label="Dirección de la serpiente">
+            <div class="dpad-spacer"></div>
+            <button type="button" class="dpad-btn" data-dir="up" aria-label="Arriba">▲</button>
+            <div class="dpad-spacer"></div>
+            <button type="button" class="dpad-btn" data-dir="left" aria-label="Izquierda">◀</button>
+            <button type="button" class="dpad-btn" data-dir="down" aria-label="Abajo">▼</button>
+            <button type="button" class="dpad-btn" data-dir="right" aria-label="Derecha">▶</button>
+          </div>
+
+          <!-- Optional Compact Gift Legend Card (Right safe zone, hidden by default) -->
+          <aside id="gift-legend-card" class="gift-legend-card hidden" aria-label="Leyenda de regalos">
+            <div class="legend-title">GIFTS</div>
+            <div class="legend-grid">
+              <div class="legend-item"><span>🌹 Rosa</span><strong class="lg-apple">+3 🍎</strong></div>
+              <div class="legend-item"><span>💐 Ramo</span><strong class="lg-apple">+30 🍎</strong></div>
+              <div class="legend-item"><span>🦖 Dino</span><strong class="lg-bomb">+30 💣</strong></div>
+              <div class="legend-item"><span>🍩 Dona</span><strong class="lg-apple">+90 🍎</strong></div>
+              <div class="legend-item"><span>🦫 Capibara</span><strong class="lg-bomb">+90 💣</strong></div>
+              <div class="legend-item"><span>🌌 Galaxia</span><strong class="lg-apple">+300 🍎</strong></div>
+            </div>
+            <div class="legend-taps">❤ 30 Taps = <strong>+1 🍎</strong></div>
+          </aside>
+        </div>
+        <!-- Remaining bottom-left area completely clear for TikTok chat -->
+      </footer>
+    </main>
+  </div>
+
+  <!-- ======================================================================
+       HIDEABLE RIGHT CONTROL & SIMULATOR SIDE PANEL (Toggle with 'D' key)
+       ====================================================================== -->
+  <aside id="debug-panel" class="debug-panel hidden" aria-label="Panel de Control y TikTok Live">
+    <div class="debug-header">
+      <h2>Panel Live &amp; Simulador</h2>
+      <button id="btn-close-debug" type="button" class="debug-close" title="Cerrar (Tecla D)">✕</button>
+    </div>
+
+    <!-- 1. WebSocket Config (TikFinity) -->
+    <div class="debug-section">
+      <div class="debug-section-title">
+        <span>WebSocket (TikFinity)</span>
+        <span id="ws-status-badge" class="ws-badge ws-off">Desconectado</span>
+      </div>
+      <div class="ws-input-row">
+        <input id="ws-url-input" type="text" value="ws://localhost:21213" spellcheck="false" />
+        <button id="btn-ws-toggle" type="button" class="dbg-btn dbg-primary">Conectar</button>
+      </div>
+      <label class="dbg-checkbox">
+        <input id="ws-auto-reconnect" type="checkbox" checked />
+        <span>Auto-reconectar automáticamente</span>
+      </label>
+    </div>
+
+    <!-- 2. Dynamic Background Selector -->
+    <div class="debug-section">
+      <div class="debug-section-title">
+        <span>Fondo Dinámico</span>
+        <span id="dbg-bg-label" class="dbg-muted">Fogata</span>
+      </div>
+      <div class="dbg-grid-2" id="bg-mode-buttons">
+        <button type="button" class="dbg-btn dbg-seg active" data-bg-mode="campfire">🔥 Fogata</button>
+        <button type="button" class="dbg-btn dbg-seg" data-bg-mode="video">🎬 Video local</button>
+        <button type="button" class="dbg-btn dbg-seg" data-bg-mode="grid">🟦 Grilla oscura</button>
+        <button type="button" class="dbg-btn dbg-seg" data-bg-mode="transparent">🪟 Transparente</button>
+      </div>
+
+      <!-- Local Video Picker & Dim Slider -->
+      <div id="video-bg-controls" class="video-bg-controls">
+        <input id="bg-video-input" type="file" accept="video/mp4,video/webm,video/*" class="hidden-file-input" />
+        <div class="video-picker-row">
+          <button id="btn-pick-video" type="button" class="dbg-btn dbg-cyan">📁 Cargar .mp4 / .webm</button>
+          <span id="bg-video-filename" class="video-filename">Sin video cargado</span>
+        </div>
+        <div class="dbg-slider-row">
+          <label for="bg-video-dim-slider">Oscurecimiento</label>
+          <input id="bg-video-dim-slider" type="range" min="0" max="85" value="35" />
+          <span id="bg-video-dim-val" class="dbg-muted">35%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Board Theme & Visual Guides -->
+    <div class="debug-section">
+      <div class="debug-section-title">
+        <span>Tema del Tablero y Guías</span>
+      </div>
+      <div class="dbg-grid-2" id="theme-buttons">
+        <button type="button" class="dbg-btn dbg-seg active" data-board-theme="sand">🏜 Arena · Verde</button>
+        <button type="button" class="dbg-btn dbg-seg" data-board-theme="grass">🌿 Césped · Morada</button>
+      </div>
+      <div class="dbg-checks-col">
+        <label class="dbg-checkbox">
+          <input id="chk-camera-guide" type="checkbox" />
+          <span>Mostrar guía de cámara</span>
+        </label>
+        <label class="dbg-checkbox">
+          <input id="chk-gift-legend" type="checkbox" />
+          <span>Mostrar leyenda de regalos</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- 4. Controls, AI, Speed & Audio -->
+    <div class="debug-section">
+      <div class="debug-section-title">
+        <span>IA, Velocidad y Audio</span>
+        <span class="dbg-muted">⚡ <span id="dbg-speed-label">8</span></span>
+      </div>
+      <div class="dbg-grid-2">
+        <button id="dbg-toggle-ai" type="button" class="dbg-btn">Modo: IA (A)</button>
+        <button id="dbg-toggle-mute" type="button" class="dbg-btn">Audio: Activo (M)</button>
+        <button id="dbg-speed-down" type="button" class="dbg-btn">Velocidad -</button>
+        <button id="dbg-speed-up" type="button" class="dbg-btn">Velocidad +</button>
+      </div>
+
+      <div class="dbg-slider-row" style="margin-top: 8px;">
+        <label for="dbg-volume-slider">🔊 Volumen</label>
+        <input id="dbg-volume-slider" type="range" min="0" max="100" value="75" />
+        <span id="dbg-volume-val" class="dbg-muted">75%</span>
+      </div>
+
+      <div class="dbg-checks-col">
+        <label class="dbg-checkbox">
+          <input id="chk-dynamic-speed" type="checkbox" checked />
+          <span>Velocidad dinámica (acelera en ráfagas)</span>
+        </label>
+        <label class="dbg-checkbox">
+          <input id="dbg-wasd-mode" type="checkbox" />
+          <span>WASD puro (Shift+A IA · Shift+D Panel)</span>
+        </label>
+      </div>
+
+      <div class="dbg-grid-3" style="margin-top: 8px;">
+        <button id="dbg-restart" type="button" class="dbg-btn dbg-gold">↻ Reiniciar</button>
+        <button id="dbg-force-win" type="button" class="dbg-btn dbg-win">🏆 Win</button>
+        <button id="dbg-force-loss" type="button" class="dbg-btn dbg-danger">💀 Derrota</button>
+      </div>
+    </div>
+
+    <!-- 5. Gift Simulator -->
+    <div class="debug-section">
+      <div class="debug-section-title">Simular Regalos (6)</div>
+      <div class="dbg-grid-2">
+        <button type="button" class="dbg-btn dbg-gift" data-sim-gift="rose">🌹 Rosa · +3🍎</button>
+        <button type="button" class="dbg-btn dbg-gift" data-sim-gift="bouquet">💐 Ramo · +30🍎</button>
+        <button type="button" class="dbg-btn dbg-gift" data-sim-gift="dino">🦖 Dino · +30💣</button>
+        <button type="button" class="dbg-btn dbg-gift" data-sim-gift="donut">🍩 Dona · +90🍎</button>
+        <button type="button" class="dbg-btn dbg-gift" data-sim-gift="capybara">🦫 Capibara · +90💣</button>
+        <button type="button" class="dbg-btn dbg-gift" data-sim-gift="galaxy">🌌 Galaxia · +300🍎</button>
+      </div>
+    </div>
+
+    <!-- 6. Likes Simulator -->
+    <div class="debug-section">
+      <div class="debug-section-title">
+        <span>Simular Likes / Taps</span>
+        <span id="dbg-like-progress" class="dbg-muted">0 / 30 → 🍎</span>
+      </div>
+      <div class="dbg-grid-3">
+        <button type="button" class="dbg-btn dbg-cyan" data-sim-likes="15">+15 ❤</button>
+        <button type="button" class="dbg-btn dbg-cyan" data-sim-likes="30">+30 ❤</button>
+        <button type="button" class="dbg-btn dbg-cyan" data-sim-likes="150">+150 ❤</button>
+      </div>
+    </div>
+
+    <!-- 7. Event Log -->
+    <div class="debug-section debug-log-section">
+      <div class="debug-section-title">
+        <span>Registro de Eventos</span>
+        <span class="dbg-muted">Tecla [D] ocultar</span>
+      </div>
+      <div id="debug-log" class="debug-log"></div>
+    </div>
+  </aside>
+
+  <script src="game.js"></script>
+</body>
+</html>
